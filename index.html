@@ -22,7 +22,9 @@
   .stat { background:#2a2a3a; border-radius:12px; padding:10px; flex:1; }
   .stat b { display:block; font-size:24px; color:#ff6a00; }
   .stat small { color:#aaa; }
-  video { width:100%; border-radius:12px; transform:scaleX(-1); background:#000; }
+  .videoBox { position:relative; }
+  video { width:100%; border-radius:12px; transform:scaleX(-1); background:#000; display:block; }
+  #status { position:absolute; top:8px; left:8px; padding:6px 10px; border-radius:8px; font-size:14px; font-weight:bold; background:rgba(0,0,0,0.65); }
   #feedback { font-size:19px; font-weight:bold; min-height:26px; margin:10px 0; }
   #score { font-size:64px; font-weight:bold; color:#ff6a00; margin:8px 0; }
   .hidden { display:none; }
@@ -35,6 +37,7 @@
   .good { color:#4ade80; }
   .warn { color:#facc15; }
   .bad { color:#f87171; }
+  #loading { color:#facc15; margin-top:10px; }
 </style>
 </head>
 <body>
@@ -51,13 +54,17 @@
   <div id="demo" class="card hidden">
     <h2 id="demoTitle">Perfect shooting form</h2>
     <div class="steps" id="demoSteps"></div>
-    <p><b>Camera tip:</b> Stand side-on to the camera with your shooting arm facing it. Step back until your whole body, head to feet, is in view. Good lighting helps a lot.</p>
+    <p><b>Camera tip:</b> Hold a basketball. Stand side-on to the camera with your shooting arm facing it. Step back until your whole body, head to feet, is in view. Good lighting helps a lot.</p>
     <button class="btn" onclick="startCamera()">Start shooting</button>
     <button class="btn secondary" onclick="show('setup')">Back</button>
   </div>
 
   <div id="session" class="card hidden">
-    <video id="video" autoplay playsinline muted></video>
+    <div class="videoBox">
+      <video id="video" autoplay playsinline muted></video>
+      <div id="status">Starting...</div>
+    </div>
+    <div id="loading">Loading the ball detector, this can take a few seconds...</div>
     <div id="feedback">Get in position...</div>
     <div class="stats">
       <div class="stat"><b id="shotCount">0</b><small>Shots</small></div>
@@ -81,6 +88,8 @@
 
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
 <script>
@@ -88,54 +97,42 @@ var range = 'near';
 var cam = null;
 var pose = null;
 var running = false;
+var ballModel = null;
 
 var RANGES = {
-  near: {
-    name: 'Near range',
-    kneeTarget: 150,
-    steps: [
-      'Feet shoulder width, light knee bend.',
-      'Ball in your shooting hand, elbow under the ball.',
-      'Eyes on the top corner of the backboard square.',
-      'Extend your arm up and flick your wrist softly.',
-      'Land balanced and hold your follow through.'
-    ]
-  },
-  mid: {
-    name: 'Mid range',
-    kneeTarget: 140,
-    steps: [
-      'Feet shoulder width, knees bent, weight on the balls of your feet.',
-      'Elbow under the ball, forming an L with your arm.',
-      'Eyes on the front of the rim.',
-      'Push up through your legs and straighten your arm fully.',
-      'Snap your wrist down and hold your follow through.'
-    ]
-  },
-  far: {
-    name: 'Far range',
-    kneeTarget: 125,
-    steps: [
-      'Feet shoulder width, deeper knee bend to build power.',
-      'Start the ball a little lower, elbow still under the ball.',
-      'Eyes on the back of the rim.',
-      'Drive up through your legs, extend your arm fully, and shoot with a higher arc.',
-      'Strong wrist snap and a long follow through.'
-    ]
-  }
+  near: { name:'Near range', kneeTarget:150, steps:[
+    'Feet shoulder width, light knee bend.',
+    'Ball in your shooting hand, elbow under the ball.',
+    'Eyes on the top corner of the backboard square.',
+    'Extend your arm up and flick your wrist softly.',
+    'Land balanced and hold your follow through.' ]},
+  mid: { name:'Mid range', kneeTarget:140, steps:[
+    'Feet shoulder width, knees bent, weight on the balls of your feet.',
+    'Elbow under the ball, forming an L with your arm.',
+    'Eyes on the front of the rim.',
+    'Push up through your legs and straighten your arm fully.',
+    'Snap your wrist down and hold your follow through.' ]},
+  far: { name:'Far range', kneeTarget:125, steps:[
+    'Feet shoulder width, deeper knee bend to build power.',
+    'Start the ball a little lower, elbow still under the ball.',
+    'Eyes on the back of the rim.',
+    'Drive up through your legs, extend your arm fully, and shoot with a higher arc.',
+    'Strong wrist snap and a long follow through.' ]}
 };
 
-// per-shot tracking
+// session state
 var shots = [];
-var phase = 'waiting';
+var phase = 'waiting';   // waiting -> loaded -> released -> cooldown
 var cur = null;
 var smoothE = [], smoothK = [];
-var swayList = [];
+var lastPose = null;      // latest pose landmarks
+var ball = null;          // latest ball box {x,y,w,h} in video pixels, or null
+var ballSeenAt = 0;       // timestamp when ball last seen
+var frameCount = 0;
+var detecting = false;
 
 function show(id) {
-  ['setup','demo','session','result'].forEach(function(x){
-    document.getElementById(x).classList.add('hidden');
-  });
+  ['setup','demo','session','result'].forEach(function(x){ document.getElementById(x).classList.add('hidden'); });
   document.getElementById(id).classList.remove('hidden');
 }
 
@@ -157,23 +154,19 @@ function angleBetween(a, b, c) {
   return Math.acos(Math.max(-1, Math.min(1, dot/mag))) * 180 / Math.PI;
 }
 
-function avg(list) {
-  return list.reduce(function(a,b){return a+b;},0) / list.length;
-}
+function avg(list) { return list.reduce(function(a,b){return a+b;},0) / list.length; }
+function vis(p) { return (p && p.visibility !== undefined) ? p.visibility : 0; }
+function clamp10(v) { return Math.max(0, Math.min(10, v)); }
 
 function resetSession() {
-  shots = [];
-  phase = 'waiting';
-  cur = null;
+  shots = []; phase = 'waiting'; cur = null;
   smoothE = []; smoothK = [];
-  swayList = [];
+  lastPose = null; ball = null; ballSeenAt = 0; frameCount = 0;
   document.getElementById('shotCount').innerText = '0';
   document.getElementById('liveElbow').innerText = '--';
   document.getElementById('liveKnee').innerText = '--';
   document.getElementById('feedback').innerText = 'Get in position...';
 }
-
-function vis(p) { return (p && p.visibility !== undefined) ? p.visibility : 0; }
 
 function pickSide(l) {
   var r = vis(l[12]) + vis(l[14]) + vis(l[16]);
@@ -182,16 +175,63 @@ function pickSide(l) {
   return {v:le/3, sh:l[11], el:l[13], wr:l[15], hip:l[23], kn:l[25], an:l[27], idx:l[19], oSh:l[12]};
 }
 
+function setStatus(text, ok) {
+  var el = document.getElementById('status');
+  el.innerText = text;
+  el.style.color = ok ? '#4ade80' : '#f87171';
+}
+
+// Is the ball close to the shooting hand? Uses video pixel coordinates.
+function ballNearHand(wr, video) {
+  if (!ball) return false;
+  var wx = wr.x * video.videoWidth;
+  var wy = wr.y * video.videoHeight;
+  var bx = ball.x + ball.w / 2;
+  var by = ball.y + ball.h / 2;
+  var dist = Math.sqrt((wx-bx)*(wx-bx) + (wy-by)*(wy-by));
+  var reach = Math.max(ball.w, ball.h) * 1.3;
+  return dist < reach;
+}
+
+async function runBallDetection(video) {
+  if (!ballModel || detecting || !running) return;
+  detecting = true;
+  try {
+    var preds = await ballModel.detect(video);
+    var best = null;
+    preds.forEach(function(p){
+      if (p.class === 'sports ball' && p.score > 0.35) {
+        if (!best || p.score > best.score) best = p;
+      }
+    });
+    if (best) {
+      ball = {x:best.bbox[0], y:best.bbox[1], w:best.bbox[2], h:best.bbox[3]};
+      ballSeenAt = Date.now();
+    } else if (Date.now() - ballSeenAt > 600) {
+      ball = null;
+    }
+  } catch (e) {}
+  detecting = false;
+}
+
 function onResults(results) {
   if (!running) return;
+  var video = document.getElementById('video');
   var fb = document.getElementById('feedback');
+
+  frameCount++;
+  if (frameCount % 3 === 0) { runBallDetection(video); }
+
   if (!results.poseLandmarks) {
     fb.innerText = 'I cannot see you. Step back so your whole body is visible.';
+    setStatus('No body detected', false);
     return;
   }
-  var s = pickSide(results.poseLandmarks);
+  lastPose = results.poseLandmarks;
+  var s = pickSide(lastPose);
   if (s.v < 0.6) {
     fb.innerText = 'I cannot see your shooting arm clearly. Stand side-on with better light.';
+    setStatus('Arm not clear', false);
     return;
   }
 
@@ -201,9 +241,8 @@ function onResults(results) {
   var elbow = avg(smoothE);
   document.getElementById('liveElbow').innerText = Math.round(elbow) + '\u00b0';
 
-  var kneeVisible = vis(s.hip) > 0.5 && vis(s.kn) > 0.5 && vis(s.an) > 0.5;
   var knee = null;
-  if (kneeVisible) {
+  if (vis(s.hip) > 0.5 && vis(s.kn) > 0.5 && vis(s.an) > 0.5) {
     var rawK = angleBetween(s.hip, s.kn, s.an);
     if (rawK !== null) {
       smoothK.push(rawK); if (smoothK.length > 5) smoothK.shift();
@@ -212,44 +251,83 @@ function onResults(results) {
     }
   }
 
+  var holding = ballNearHand(s.wr, video);
+  setStatus(ball ? (holding ? 'Ball in hand' : 'Ball seen') : 'No ball detected', !!ball);
+
   var armRaised = s.wr.y < s.el.y + 0.05;
-  var shoulderTilt = Math.abs(results.poseLandmarks[11].y - results.poseLandmarks[12].y);
+  var shoulderTilt = Math.abs(lastPose[11].y - lastPose[12].y);
   var bodyX = (s.sh.x + s.hip.x) / 2;
 
   if (phase === 'waiting') {
+    if (!holding) { fb.innerText = ball ? 'Bring the ball into your shooting hand.' : 'Show me a basketball to start counting.'; return; }
     fb.innerText = 'Ready. Take your shot!';
     if (elbow < 100 && armRaised) {
       phase = 'loaded';
-      cur = {minE:elbow, maxE:elbow, minK:knee===null?999:knee, maxK:knee===null?0:knee, tilt:[shoulderTilt], x:[bodyX], wristLift:0};
+      cur = {minE:elbow, maxE:elbow, minK:knee===null?999:knee, tilt:[shoulderTilt], x:[bodyX], wristLift:0, ballStartY:null, ballPeakRise:0};
+      if (ball) cur.ballStartY = ball.y;
       fb.innerText = 'Loaded. Now push through!';
     }
   } else if (phase === 'loaded') {
     cur.minE = Math.min(cur.minE, elbow);
     cur.maxE = Math.max(cur.maxE, elbow);
-    if (knee !== null) { cur.minK = Math.min(cur.minK, knee); cur.maxK = Math.max(cur.maxK, knee); }
+    if (knee !== null) cur.minK = Math.min(cur.minK, knee);
     cur.tilt.push(shoulderTilt);
     cur.x.push(bodyX);
-    // wrist snap: how far the hand rises above the wrist during release
-    var lift = s.wr.y - s.idx.y;
-    cur.wristLift = Math.max(cur.wristLift, lift);
+    cur.wristLift = Math.max(cur.wristLift, s.wr.y - s.idx.y);
+    if (ball && cur.ballStartY !== null) {
+      cur.ballPeakRise = Math.max(cur.ballPeakRise, cur.ballStartY - ball.y);
+    }
+    // release: arm extended AND the ball was in the hand when loaded
     if (elbow > 150) {
+      phase = 'released';
+      cur.releasedAt = Date.now();
+      fb.innerText = 'Release! Watching the ball...';
+    }
+    // if the ball vanished for a long time while loaded, cancel (it was not a real shot)
+    if (!ball && Date.now() - ballSeenAt > 2500) { phase = 'waiting'; cur = null; }
+  } else if (phase === 'released') {
+    if (ball && cur.ballStartY !== null) {
+      cur.ballPeakRise = Math.max(cur.ballPeakRise, cur.ballStartY - ball.y);
+    }
+    var heldFor = Date.now() - cur.releasedAt;
+    var leftHand = ball && !holding;
+    var rose = cur.ballPeakRise > (ball ? ball.h * 0.5 : 40);
+    // count the shot when the ball has left the hand and risen, or after a short timeout if it rose
+    if ((leftHand && rose) || (heldFor > 1500 && rose)) {
       shots.push(cur);
       document.getElementById('shotCount').innerText = String(shots.length);
       fb.innerText = (cur.maxE >= 165 && cur.minE <= 90) ? 'Excellent shot! Great extension!' : (cur.maxE >= 160 ? 'Good job! Nice follow through.' : 'Decent. Straighten your arm a bit more.');
       phase = 'cooldown';
-      setTimeout(function(){ phase = 'waiting'; }, 900);
+      cur = null;
+      setTimeout(function(){ phase = 'waiting'; }, 1200);
+    } else if (heldFor > 2500) {
+      // arm moved but the ball never rose: not a real shot
+      fb.innerText = 'That did not count: I did not see the ball leave your hand.';
+      phase = 'cooldown';
+      cur = null;
+      setTimeout(function(){ phase = 'waiting'; }, 1000);
     }
   }
 }
 
-function startCamera() {
+async function startCamera() {
   resetSession();
   show('session');
   running = true;
+  setStatus('Starting...', false);
   var video = document.getElementById('video');
-  pose = new Pose({locateFile: function(f){
-    return 'https://cdn.jsdelivr.net/npm/@mediapipe/pose/' + f;
-  }});
+
+  if (!ballModel) {
+    document.getElementById('loading').style.display = 'block';
+    try {
+      ballModel = await cocoSsd.load({base: 'lite_mobilenet_v2'});
+    } catch (e) {
+      document.getElementById('loading').innerText = 'Ball detector failed to load. Check your internet and reload the page.';
+    }
+  }
+  document.getElementById('loading').style.display = ballModel ? 'none' : 'block';
+
+  pose = new Pose({locateFile: function(f){ return 'https://cdn.jsdelivr.net/npm/@mediapipe/pose/' + f; }});
   pose.setOptions({modelComplexity:1, smoothLandmarks:true, minDetectionConfidence:0.6, minTrackingConfidence:0.6});
   pose.onResults(onResults);
   cam = new Camera(video, {
@@ -269,8 +347,6 @@ function stopCamera() {
   }
 }
 
-function clamp10(v) { return Math.max(0, Math.min(10, v)); }
-
 function bar(label, value, why) {
   var cls = value >= 7.5 ? 'good' : (value >= 5 ? 'warn' : 'bad');
   var v = Math.round(value * 10) / 10;
@@ -288,14 +364,13 @@ function finishSession() {
   if (shots.length === 0) {
     scoreEl.innerText = '0/10';
     summary.innerText = 'No shots detected.';
-    out.innerHTML = '<div class="bar"><div class="why">Stand side-on to the camera, keep your whole body in view, and take a few real shots. Bend your elbow, then push all the way up.</div></div>';
+    out.innerHTML = '<div class="bar"><div class="why">A shot only counts when I see a basketball in your hand, your arm bend and extend, and the ball leave your hand and rise. Hold a real ball, stand side-on with your whole body in view, and make sure the room is well lit.</div></div>';
     show('result');
     return;
   }
 
   var cfg = RANGES[range];
   var n = shots.length;
-
   var avgMaxE = avg(shots.map(function(s){return s.maxE;}));
   var avgMinE = avg(shots.map(function(s){return s.minE;}));
   var kneeShots = shots.filter(function(s){return s.minK < 999;});
@@ -304,39 +379,32 @@ function finishSession() {
   var avgSway = avg(shots.map(function(s){ return Math.max.apply(null, s.x) - Math.min.apply(null, s.x); }));
   var avgLift = avg(shots.map(function(s){return s.wristLift;}));
 
-  // 1. Extension: full arm straightening, target 165+
   var extension = clamp10((avgMaxE - 130) / 3.5);
   var extWhy = avgMaxE >= 165 ? 'Your arm straightens fully. Great.' : 'Your arm reaches about ' + Math.round(avgMaxE) + ' degrees. Push until it is nearly straight, around 165 or more.';
 
-  // 2. Elbow load: how deep the elbow bends before the shot
   var load = clamp10((125 - avgMinE) / 4);
   var loadWhy = avgMinE <= 90 ? 'Good bend before you shoot, elbow tucked under the ball.' : 'Your elbow only bends to about ' + Math.round(avgMinE) + ' degrees. Load a little deeper and keep it under the ball.';
 
-  // 3. Knees: leg power, depends on range
   var kneeScore = 5, kneeWhy = 'I could not see your legs. Step back so your knees are in view.';
   if (avgMinK !== null) {
     kneeScore = clamp10(10 - Math.max(0, avgMinK - cfg.kneeTarget) / 4);
     kneeWhy = avgMinK <= cfg.kneeTarget ? 'Good leg drive for ' + cfg.name.toLowerCase() + '.' : 'Your knees bend to about ' + Math.round(avgMinK) + ' degrees. For ' + cfg.name.toLowerCase() + ', bend closer to ' + cfg.kneeTarget + ' to get power from your legs.';
   }
 
-  // 4. Wrist snap
   var wrist = clamp10(avgLift * 120);
   var wristWhy = wrist >= 7 ? 'Good wrist snap and hand lift on release.' : 'Flick your wrist and let your fingers point down at the rim after you release.';
 
-  // 5. Shoulders level
   var shoulders = clamp10(10 - avgTilt * 120);
   var shWhy = shoulders >= 7.5 ? 'Your shoulders stay level and square.' : 'Your shoulders tilt while shooting. Keep them level and facing the rim.';
 
-  // 6. Balance: sideways sway
   var balance = clamp10(10 - avgSway * 60);
   var balWhy = balance >= 7.5 ? 'You stay balanced through the shot.' : 'Your body drifts sideways during the shot. Plant your feet and shoot straight up.';
 
   var parts = [extension, load, kneeScore, wrist, shoulders, balance];
-  var total = Math.round(avg(parts));
-  total = Math.max(1, Math.min(10, total));
+  var total = Math.max(1, Math.min(10, Math.round(avg(parts))));
 
   scoreEl.innerText = total + '/10';
-  summary.innerText = n + ' shot' + (n === 1 ? '' : 's') + ' counted. ' + cfg.name + '.' + (n < 5 ? ' Take at least 5 shots for a more accurate score.' : '');
+  summary.innerText = n + ' real shot' + (n === 1 ? '' : 's') + ' counted (ball detected). ' + cfg.name + '.' + (n < 5 ? ' Take at least 5 shots for a more accurate score.' : '');
 
   var html = '';
   html += bar('Arm extension', extension, extWhy);
@@ -346,7 +414,6 @@ function finishSession() {
   html += bar('Shoulders', shoulders, shWhy);
   html += bar('Balance', balance, balWhy);
 
-  // overall advice: point to the weakest area
   var names = ['arm extension','elbow load','knee bend','wrist snap','shoulder position','balance'];
   var tips = [extWhy, loadWhy, kneeWhy, wristWhy, shWhy, balWhy];
   var worst = 0;
