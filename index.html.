@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sport Hash</title>
+<style>
+  body { margin:0; font-family: Arial, sans-serif; background:#111; color:#fff; text-align:center; }
+  header { padding:16px; background:#ff6a00; font-size:24px; font-weight:bold; }
+  .card { max-width:480px; margin:16px auto; padding:16px; background:#1e1e1e; border-radius:12px; }
+  button { background:#ff6a00; color:#fff; border:none; padding:12px 24px; font-size:18px; border-radius:8px; margin:8px; }
+  video, canvas { width:100%; max-width:480px; border-radius:12px; }
+  #canvas { display:none; }
+  #score { font-size:48px; font-weight:bold; color:#ff6a00; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>Sport Hash - Basketball Shooting Coach</header>
+
+<div id="setup" class="card">
+  <h2>Pick your position</h2>
+  <button onclick="pickPosition('Guard')">Guard</button>
+  <button onclick="pickPosition('Forward')">Forward</button>
+  <button onclick="pickPosition('Center')">Center</button>
+</div>
+
+<div id="demo" class="card hidden">
+  <h2>Perfect shooting form</h2>
+  <p>Elbow under the ball, eyes on the rim, follow through with a flick of the wrist.</p>
+  <p>(Your animated demo goes here later.)</p>
+  <button onclick="startCamera()">Start</button>
+</div>
+
+<div id="session" class="card hidden">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="canvas"></canvas>
+  <p id="feedback">Get ready...</p>
+  <button onclick="finishSession()">Finish</button>
+</div>
+
+<div id="result" class="card hidden">
+  <h2>Your score</h2>
+  <div id="score">0/10</div>
+  <p id="tips"></p>
+  <button onclick="location.reload()">Try again</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script>
+let position = '';
+let angles = [];
+
+function show(id) {
+  ['setup','demo','session','result'].forEach(function(x){
+    document.getElementById(x).classList.add('hidden');
+  });
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function pickPosition(p) {
+  position = p;
+  show('demo');
+}
+
+function angleBetween(a, b, c) {
+  var ab = {x:a.x-b.x, y:a.y-b.y};
+  var cb = {x:c.x-b.x, y:c.y-b.y};
+  var dot = ab.x*cb.x + ab.y*cb.y;
+  var mag = Math.sqrt(ab.x*ab.x+ab.y*ab.y) * Math.sqrt(cb.x*cb.x+cb.y*cb.y);
+  return Math.acos(dot/mag) * 180 / Math.PI;
+}
+
+function onResults(results) {
+  if (!results.poseLandmarks) return;
+  var l = results.poseLandmarks;
+  // 12 = right shoulder, 14 = right elbow, 16 = right wrist
+  var elbow = angleBetween(l[12], l[14], l[16]);
+  angles.push(elbow);
+  var msg = elbow < 100 ? 'Good, nice bend!' : 'Keep going!';
+  document.getElementById('feedback').innerText = msg;
+}
+
+function startCamera() {
+  show('session');
+  var video = document.getElementById('video');
+  var pose = new Pose({locateFile: function(f){
+    return 'https://cdn.jsdelivr.net/npm/@mediapipe/pose/' + f;
+  }});
+  pose.setOptions({modelComplexity:0, smoothLandmarks:true});
+  pose.onResults(onResults);
+  var cam = new Camera(video, {
+    onFrame: async function(){ await pose.send({image: video}); },
+    width: 480, height: 360
+  });
+  cam.start();
+}
+
+function finishSession() {
+  var score = 5;
+  var tips = 'Not enough data. Make sure your whole arm is visible.';
+  if (angles.length > 10) {
+    var min = Math.min.apply(null, angles);
+    var max = Math.max.apply(null, angles);
+    var range = max - min;
+    // A good shot has a big range: bent elbow, then full extension
+    score = Math.max(1, Math.min(10, Math.round(range / 12)));
+    if (max < 150) { tips = 'Extend your arm fully at the end of the shot and follow through.'; }
+    else if (min > 110) { tips = 'Bend your elbow more before you shoot, keep it under the ball.'; }
+    else { tips = 'Nice range of motion! Keep your elbow tucked and stay consistent.'; }
+  }
+  document.getElementById('score').innerText = score + '/10';
+  document.getElementById('tips').innerText = tips + ' (Position: ' + position + ')';
+  show('result');
+}
+</script>
+</body>
+</html>
