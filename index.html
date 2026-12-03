@@ -5,52 +5,95 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sport Hash</title>
 <style>
-  body { margin:0; font-family: Arial, sans-serif; background:#111; color:#fff; text-align:center; }
-  header { padding:16px; background:#ff6a00; font-size:24px; font-weight:bold; }
-  .card { max-width:480px; margin:16px auto; padding:16px; background:#1e1e1e; border-radius:12px; }
-  button { background:#ff6a00; color:#fff; border:none; padding:12px 24px; font-size:18px; border-radius:8px; margin:8px; }
-  video, canvas { width:100%; max-width:480px; border-radius:12px; }
-  #canvas { display:none; }
-  #score { font-size:48px; font-weight:bold; color:#ff6a00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: 'Segoe UI', Arial, sans-serif; background: linear-gradient(160deg,#0d0d12,#1a1a24); color:#fff; min-height:100vh; }
+  header { padding:18px; text-align:center; background:#0d0d12; border-bottom:3px solid #ff6a00; }
+  header h1 { margin:0; font-size:26px; letter-spacing:1px; }
+  header span { color:#ff6a00; }
+  .wrap { max-width:520px; margin:0 auto; padding:16px; }
+  .card { background:#1f1f2b; border-radius:16px; padding:20px; margin-top:16px; box-shadow:0 6px 20px rgba(0,0,0,0.4); text-align:center; }
+  h2 { margin-top:0; }
+  .btn { display:block; width:100%; background:#ff6a00; color:#fff; border:none; padding:14px; font-size:18px; font-weight:bold; border-radius:12px; margin-top:12px; cursor:pointer; }
+  .btn:active { transform:scale(0.98); }
+  .btn.secondary { background:#33334a; }
+  .row { display:flex; gap:10px; }
+  .row .btn { margin-top:12px; }
+  .stats { display:flex; justify-content:space-around; margin:12px 0; }
+  .stat { background:#2a2a3a; border-radius:12px; padding:10px 16px; min-width:90px; }
+  .stat b { display:block; font-size:28px; color:#ff6a00; }
+  .stat small { color:#aaa; }
+  .videoBox { position:relative; width:100%; }
+  video { width:100%; border-radius:12px; transform:scaleX(-1); background:#000; }
+  #feedback { font-size:20px; font-weight:bold; min-height:28px; margin:10px 0; }
+  #score { font-size:64px; font-weight:bold; color:#ff6a00; margin:8px 0; }
+  .tip { background:#2a2a3a; border-radius:10px; padding:10px; margin-top:10px; text-align:left; }
   .hidden { display:none; }
+  .steps { text-align:left; line-height:1.6; }
 </style>
 </head>
 <body>
-<header>Sport Hash - Basketball Shooting Coach</header>
+<header><h1>SPORT <span>HASH</span></h1><div>Free Basketball Shooting Coach</div></header>
+<div class="wrap">
 
-<div id="setup" class="card">
-  <h2>Pick your position</h2>
-  <button onclick="pickPosition('Guard')">Guard</button>
-  <button onclick="pickPosition('Forward')">Forward</button>
-  <button onclick="pickPosition('Center')">Center</button>
-</div>
+  <div id="setup" class="card">
+    <h2>Pick your position</h2>
+    <button class="btn" onclick="pickPosition('Guard')">Guard</button>
+    <button class="btn" onclick="pickPosition('Forward')">Forward</button>
+    <button class="btn" onclick="pickPosition('Center')">Center</button>
+  </div>
 
-<div id="demo" class="card hidden">
-  <h2>Perfect shooting form</h2>
-  <p>Elbow under the ball, eyes on the rim, follow through with a flick of the wrist.</p>
-  <p>(Your animated demo goes here later.)</p>
-  <button onclick="startCamera()">Start</button>
-</div>
+  <div id="demo" class="card hidden">
+    <h2>Perfect shooting form</h2>
+    <div class="steps">
+      <p>1. Feet shoulder width, knees bent.</p>
+      <p>2. Ball on your fingertips, elbow under the ball.</p>
+      <p>3. Eyes on the rim.</p>
+      <p>4. Push up and straighten your arm fully.</p>
+      <p>5. Flick the wrist and hold your follow through.</p>
+    </div>
+    <p><b>Camera tip:</b> Stand side-on to the camera so it sees your shooting arm. Step back until your whole body is in view.</p>
+    <button class="btn" onclick="startCamera()">Start shooting</button>
+    <button class="btn secondary" onclick="show('setup')">Back</button>
+  </div>
 
-<div id="session" class="card hidden">
-  <video id="video" autoplay playsinline muted></video>
-  <canvas id="canvas"></canvas>
-  <p id="feedback">Get ready...</p>
-  <button onclick="finishSession()">Finish</button>
-</div>
+  <div id="session" class="card hidden">
+    <div class="videoBox"><video id="video" autoplay playsinline muted></video></div>
+    <div id="feedback">Get in position...</div>
+    <div class="stats">
+      <div class="stat"><b id="shotCount">0</b><small>Shots</small></div>
+      <div class="stat"><b id="liveElbow">--</b><small>Elbow angle</small></div>
+    </div>
+    <div class="row">
+      <button class="btn secondary" onclick="stopCamera(); show('demo')">Back</button>
+      <button class="btn" onclick="finishSession()">Finish</button>
+    </div>
+  </div>
 
-<div id="result" class="card hidden">
-  <h2>Your score</h2>
-  <div id="score">0/10</div>
-  <p id="tips"></p>
-  <button onclick="location.reload()">Try again</button>
+  <div id="result" class="card hidden">
+    <h2>Your score</h2>
+    <div id="score">0/10</div>
+    <p id="summary"></p>
+    <div class="tip" id="tips"></div>
+    <button class="btn" onclick="resetSession(); show('demo')">Try again</button>
+    <button class="btn secondary" onclick="resetSession(); show('setup')">Back to start</button>
+  </div>
+
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
 <script>
-let position = '';
-let angles = [];
+var position = '';
+var cam = null;
+var pose = null;
+var running = false;
+
+// shot tracking state
+var shots = [];          // each shot: {minElbow, maxElbow}
+var phase = 'waiting';   // waiting -> bent -> shot counted
+var currentMin = 180;
+var currentMax = 0;
+var smooth = [];
 
 function show(id) {
   ['setup','demo','session','result'].forEach(function(x){
@@ -69,49 +112,153 @@ function angleBetween(a, b, c) {
   var cb = {x:c.x-b.x, y:c.y-b.y};
   var dot = ab.x*cb.x + ab.y*cb.y;
   var mag = Math.sqrt(ab.x*ab.x+ab.y*ab.y) * Math.sqrt(cb.x*cb.x+cb.y*cb.y);
-  return Math.acos(dot/mag) * 180 / Math.PI;
+  if (mag === 0) return null;
+  var v = Math.max(-1, Math.min(1, dot/mag));
+  return Math.acos(v) * 180 / Math.PI;
+}
+
+function resetSession() {
+  shots = [];
+  phase = 'waiting';
+  currentMin = 180;
+  currentMax = 0;
+  smooth = [];
+  document.getElementById('shotCount').innerText = '0';
+  document.getElementById('liveElbow').innerText = '--';
+  document.getElementById('feedback').innerText = 'Get in position...';
+}
+
+function pickArm(l) {
+  // choose the arm the camera sees best (higher visibility)
+  var rVis = (l[12].visibility||0) + (l[14].visibility||0) + (l[16].visibility||0);
+  var lVis = (l[11].visibility||0) + (l[13].visibility||0) + (l[15].visibility||0);
+  if (rVis >= lVis) return {vis:rVis/3, s:l[12], e:l[14], w:l[16]};
+  return {vis:lVis/3, s:l[11], e:l[13], w:l[15]};
 }
 
 function onResults(results) {
-  if (!results.poseLandmarks) return;
-  var l = results.poseLandmarks;
-  // 12 = right shoulder, 14 = right elbow, 16 = right wrist
-  var elbow = angleBetween(l[12], l[14], l[16]);
-  angles.push(elbow);
-  var msg = elbow < 100 ? 'Good, nice bend!' : 'Keep going!';
-  document.getElementById('feedback').innerText = msg;
+  if (!running) return;
+  var fb = document.getElementById('feedback');
+  if (!results.poseLandmarks) {
+    fb.innerText = 'I cannot see you. Step back so your whole body is visible.';
+    return;
+  }
+  var arm = pickArm(results.poseLandmarks);
+  if (arm.vis < 0.5) {
+    fb.innerText = 'I cannot see your shooting arm clearly. Stand side-on.';
+    return;
+  }
+  var raw = angleBetween(arm.s, arm.e, arm.w);
+  if (raw === null) return;
+
+  // smooth the angle over the last 5 frames to reduce jitter
+  smooth.push(raw);
+  if (smooth.length > 5) smooth.shift();
+  var elbow = smooth.reduce(function(a,b){return a+b;},0) / smooth.length;
+  document.getElementById('liveElbow').innerText = Math.round(elbow) + '\u00b0';
+
+  // wrist above elbow means the arm is raised in a shooting motion
+  var armRaised = arm.w.y < arm.e.y + 0.05;
+
+  if (phase === 'waiting') {
+    fb.innerText = 'Ready. Take your shot!';
+    if (elbow < 100 && armRaised) {
+      phase = 'bent';
+      currentMin = elbow;
+      currentMax = elbow;
+      fb.innerText = 'Loaded. Now push through!';
+    }
+  } else if (phase === 'bent') {
+    currentMin = Math.min(currentMin, elbow);
+    currentMax = Math.max(currentMax, elbow);
+    if (elbow > 150) {
+      // a full shot: bent below 100 then extended past 150
+      shots.push({minElbow: currentMin, maxElbow: currentMax});
+      document.getElementById('shotCount').innerText = String(shots.length);
+      fb.innerText = shotComment(currentMin, currentMax);
+      phase = 'cooldown';
+      setTimeout(function(){ phase = 'waiting'; }, 900);
+    }
+  }
+}
+
+function shotComment(minE, maxE) {
+  if (maxE >= 165 && minE <= 90) return 'Excellent shot! Great extension!';
+  if (maxE >= 160) return 'Good job! Nice follow through.';
+  return 'Decent. Try to straighten your arm a bit more.';
 }
 
 function startCamera() {
+  resetSession();
   show('session');
+  running = true;
   var video = document.getElementById('video');
-  var pose = new Pose({locateFile: function(f){
+  pose = new Pose({locateFile: function(f){
     return 'https://cdn.jsdelivr.net/npm/@mediapipe/pose/' + f;
   }});
-  pose.setOptions({modelComplexity:0, smoothLandmarks:true});
+  pose.setOptions({modelComplexity:1, smoothLandmarks:true, minDetectionConfidence:0.5, minTrackingConfidence:0.5});
   pose.onResults(onResults);
-  var cam = new Camera(video, {
-    onFrame: async function(){ await pose.send({image: video}); },
+  cam = new Camera(video, {
+    onFrame: async function(){ if (running) { await pose.send({image: video}); } },
     width: 480, height: 360
   });
   cam.start();
 }
 
-function finishSession() {
-  var score = 5;
-  var tips = 'Not enough data. Make sure your whole arm is visible.';
-  if (angles.length > 10) {
-    var min = Math.min.apply(null, angles);
-    var max = Math.max.apply(null, angles);
-    var range = max - min;
-    // A good shot has a big range: bent elbow, then full extension
-    score = Math.max(1, Math.min(10, Math.round(range / 12)));
-    if (max < 150) { tips = 'Extend your arm fully at the end of the shot and follow through.'; }
-    else if (min > 110) { tips = 'Bend your elbow more before you shoot, keep it under the ball.'; }
-    else { tips = 'Nice range of motion! Keep your elbow tucked and stay consistent.'; }
+function stopCamera() {
+  running = false;
+  if (cam) { cam.stop(); cam = null; }
+  var video = document.getElementById('video');
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(function(t){ t.stop(); });
+    video.srcObject = null;
   }
-  document.getElementById('score').innerText = score + '/10';
-  document.getElementById('tips').innerText = tips + ' (Position: ' + position + ')';
+}
+
+function finishSession() {
+  stopCamera();
+  var scoreEl = document.getElementById('score');
+  var summary = document.getElementById('summary');
+  var tips = document.getElementById('tips');
+
+  if (shots.length === 0) {
+    scoreEl.innerText = '0/10';
+    summary.innerText = 'No shots detected.';
+    tips.innerText = 'Stand side-on to the camera, keep your whole arm in view, and take a few real shots. Bend your elbow, then push all the way up.';
+    show('result');
+    return;
+  }
+
+  var totalQuality = 0;
+  var avgMax = 0;
+  var avgMin = 0;
+  shots.forEach(function(s){
+    avgMax += s.maxElbow;
+    avgMin += s.minElbow;
+    // quality per shot: extension (up to 5 pts) + bend depth (up to 5 pts)
+    var ext = Math.max(0, Math.min(5, (s.maxElbow - 150) / 3));
+    var bend = Math.max(0, Math.min(5, (110 - s.minElbow) / 6));
+    totalQuality += ext + bend;
+  });
+  avgMax = avgMax / shots.length;
+  avgMin = avgMin / shots.length;
+  var score = Math.max(1, Math.min(10, Math.round(totalQuality / shots.length)));
+
+  scoreEl.innerText = score + '/10';
+  summary.innerText = shots.length + ' shot' + (shots.length === 1 ? '' : 's') + ' counted. Position: ' + position + '.';
+
+  var tipText = '';
+  if (avgMax < 160) {
+    tipText = 'Finish your shot: extend your arm fully and hold the follow through.';
+  } else if (avgMin > 85) {
+    tipText = 'Load deeper: bend your elbow more and keep it under the ball before you push.';
+  } else {
+    tipText = 'Strong form! Keep your elbow tucked, stay consistent, and keep your balance.';
+  }
+  if (shots.length < 5) {
+    tipText += ' Take at least 5 shots next time for a more accurate score.';
+  }
+  tips.innerText = tipText;
   show('result');
 }
 </script>
