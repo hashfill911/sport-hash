@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sport Hash</title>
+<title>The Ultimate Guide for Shooting</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin:0; font-family: 'Segoe UI', Arial, sans-serif; background: linear-gradient(160deg,#0d0d12,#1a1a24); color:#fff; min-height:100vh; }
+  body { margin:0; font-family:'Segoe UI', Arial, sans-serif; background:linear-gradient(160deg,#0d0d12,#1a1a24); color:#fff; min-height:100vh; }
   header { padding:18px; text-align:center; background:#0d0d12; border-bottom:3px solid #ff6a00; }
-  header h1 { margin:0; font-size:26px; letter-spacing:1px; }
+  header h1 { margin:0; font-size:22px; letter-spacing:1px; }
   header span { color:#ff6a00; }
   .wrap { max-width:520px; margin:0 auto; padding:16px; }
   .card { background:#1f1f2b; border-radius:16px; padding:20px; margin-top:16px; box-shadow:0 6px 20px rgba(0,0,0,0.4); text-align:center; }
@@ -16,52 +16,53 @@
   .btn { display:block; width:100%; background:#ff6a00; color:#fff; border:none; padding:14px; font-size:18px; font-weight:bold; border-radius:12px; margin-top:12px; cursor:pointer; }
   .btn:active { transform:scale(0.98); }
   .btn.secondary { background:#33334a; }
+  .btn small { display:block; font-weight:normal; font-size:13px; opacity:0.85; }
   .row { display:flex; gap:10px; }
-  .row .btn { margin-top:12px; }
-  .stats { display:flex; justify-content:space-around; margin:12px 0; }
-  .stat { background:#2a2a3a; border-radius:12px; padding:10px 16px; min-width:90px; }
-  .stat b { display:block; font-size:28px; color:#ff6a00; }
+  .stats { display:flex; justify-content:space-around; margin:12px 0; gap:8px; }
+  .stat { background:#2a2a3a; border-radius:12px; padding:10px; flex:1; }
+  .stat b { display:block; font-size:24px; color:#ff6a00; }
   .stat small { color:#aaa; }
-  .videoBox { position:relative; width:100%; }
   video { width:100%; border-radius:12px; transform:scaleX(-1); background:#000; }
-  #feedback { font-size:20px; font-weight:bold; min-height:28px; margin:10px 0; }
+  #feedback { font-size:19px; font-weight:bold; min-height:26px; margin:10px 0; }
   #score { font-size:64px; font-weight:bold; color:#ff6a00; margin:8px 0; }
-  .tip { background:#2a2a3a; border-radius:10px; padding:10px; margin-top:10px; text-align:left; }
   .hidden { display:none; }
   .steps { text-align:left; line-height:1.6; }
+  .bar { text-align:left; margin-top:12px; }
+  .bar .label { display:flex; justify-content:space-between; font-size:15px; }
+  .bar .track { background:#2a2a3a; border-radius:8px; height:12px; margin-top:4px; overflow:hidden; }
+  .bar .fill { height:100%; background:#ff6a00; border-radius:8px; }
+  .bar .why { font-size:14px; color:#ccc; margin-top:4px; }
+  .good { color:#4ade80; }
+  .warn { color:#facc15; }
+  .bad { color:#f87171; }
 </style>
 </head>
 <body>
-<header><h1>SPORT <span>HASH</span></h1><div>Free Basketball Shooting Coach</div></header>
+<header><h1>THE <span>ULTIMATE GUIDE</span> FOR SHOOTING</h1></header>
 <div class="wrap">
 
   <div id="setup" class="card">
-    <h2>Pick your position</h2>
-    <button class="btn" onclick="pickPosition('Guard')">Guard</button>
-    <button class="btn" onclick="pickPosition('Forward')">Forward</button>
-    <button class="btn" onclick="pickPosition('Center')">Center</button>
+    <h2>Pick your shooting range</h2>
+    <button class="btn" onclick="pickRange('near')">Near range<small>Layups and close shots</small></button>
+    <button class="btn" onclick="pickRange('mid')">Mid range<small>Free throw line and elbow shots</small></button>
+    <button class="btn" onclick="pickRange('far')">Far range<small>Three pointers</small></button>
   </div>
 
   <div id="demo" class="card hidden">
-    <h2>Perfect shooting form</h2>
-    <div class="steps">
-      <p>1. Feet shoulder width, knees bent.</p>
-      <p>2. Ball on your fingertips, elbow under the ball.</p>
-      <p>3. Eyes on the rim.</p>
-      <p>4. Push up and straighten your arm fully.</p>
-      <p>5. Flick the wrist and hold your follow through.</p>
-    </div>
-    <p><b>Camera tip:</b> Stand side-on to the camera so it sees your shooting arm. Step back until your whole body is in view.</p>
+    <h2 id="demoTitle">Perfect shooting form</h2>
+    <div class="steps" id="demoSteps"></div>
+    <p><b>Camera tip:</b> Stand side-on to the camera with your shooting arm facing it. Step back until your whole body, head to feet, is in view. Good lighting helps a lot.</p>
     <button class="btn" onclick="startCamera()">Start shooting</button>
     <button class="btn secondary" onclick="show('setup')">Back</button>
   </div>
 
   <div id="session" class="card hidden">
-    <div class="videoBox"><video id="video" autoplay playsinline muted></video></div>
+    <video id="video" autoplay playsinline muted></video>
     <div id="feedback">Get in position...</div>
     <div class="stats">
       <div class="stat"><b id="shotCount">0</b><small>Shots</small></div>
-      <div class="stat"><b id="liveElbow">--</b><small>Elbow angle</small></div>
+      <div class="stat"><b id="liveElbow">--</b><small>Elbow</small></div>
+      <div class="stat"><b id="liveKnee">--</b><small>Knee</small></div>
     </div>
     <div class="row">
       <button class="btn secondary" onclick="stopCamera(); show('demo')">Back</button>
@@ -73,7 +74,7 @@
     <h2>Your score</h2>
     <div id="score">0/10</div>
     <p id="summary"></p>
-    <div class="tip" id="tips"></div>
+    <div id="breakdown"></div>
     <button class="btn" onclick="resetSession(); show('demo')">Try again</button>
     <button class="btn secondary" onclick="resetSession(); show('setup')">Back to start</button>
   </div>
@@ -83,17 +84,53 @@
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
 <script>
-var position = '';
+var range = 'near';
 var cam = null;
 var pose = null;
 var running = false;
 
-// shot tracking state
-var shots = [];          // each shot: {minElbow, maxElbow}
-var phase = 'waiting';   // waiting -> bent -> shot counted
-var currentMin = 180;
-var currentMax = 0;
-var smooth = [];
+var RANGES = {
+  near: {
+    name: 'Near range',
+    kneeTarget: 150,
+    steps: [
+      'Feet shoulder width, light knee bend.',
+      'Ball in your shooting hand, elbow under the ball.',
+      'Eyes on the top corner of the backboard square.',
+      'Extend your arm up and flick your wrist softly.',
+      'Land balanced and hold your follow through.'
+    ]
+  },
+  mid: {
+    name: 'Mid range',
+    kneeTarget: 140,
+    steps: [
+      'Feet shoulder width, knees bent, weight on the balls of your feet.',
+      'Elbow under the ball, forming an L with your arm.',
+      'Eyes on the front of the rim.',
+      'Push up through your legs and straighten your arm fully.',
+      'Snap your wrist down and hold your follow through.'
+    ]
+  },
+  far: {
+    name: 'Far range',
+    kneeTarget: 125,
+    steps: [
+      'Feet shoulder width, deeper knee bend to build power.',
+      'Start the ball a little lower, elbow still under the ball.',
+      'Eyes on the back of the rim.',
+      'Drive up through your legs, extend your arm fully, and shoot with a higher arc.',
+      'Strong wrist snap and a long follow through.'
+    ]
+  }
+};
+
+// per-shot tracking
+var shots = [];
+var phase = 'waiting';
+var cur = null;
+var smoothE = [], smoothK = [];
+var swayList = [];
 
 function show(id) {
   ['setup','demo','session','result'].forEach(function(x){
@@ -102,8 +139,12 @@ function show(id) {
   document.getElementById(id).classList.remove('hidden');
 }
 
-function pickPosition(p) {
-  position = p;
+function pickRange(r) {
+  range = r;
+  document.getElementById('demoTitle').innerText = RANGES[r].name + ': perfect form';
+  var html = '';
+  RANGES[r].steps.forEach(function(s, i){ html += '<p>' + (i+1) + '. ' + s + '</p>'; });
+  document.getElementById('demoSteps').innerHTML = html;
   show('demo');
 }
 
@@ -113,27 +154,32 @@ function angleBetween(a, b, c) {
   var dot = ab.x*cb.x + ab.y*cb.y;
   var mag = Math.sqrt(ab.x*ab.x+ab.y*ab.y) * Math.sqrt(cb.x*cb.x+cb.y*cb.y);
   if (mag === 0) return null;
-  var v = Math.max(-1, Math.min(1, dot/mag));
-  return Math.acos(v) * 180 / Math.PI;
+  return Math.acos(Math.max(-1, Math.min(1, dot/mag))) * 180 / Math.PI;
+}
+
+function avg(list) {
+  return list.reduce(function(a,b){return a+b;},0) / list.length;
 }
 
 function resetSession() {
   shots = [];
   phase = 'waiting';
-  currentMin = 180;
-  currentMax = 0;
-  smooth = [];
+  cur = null;
+  smoothE = []; smoothK = [];
+  swayList = [];
   document.getElementById('shotCount').innerText = '0';
   document.getElementById('liveElbow').innerText = '--';
+  document.getElementById('liveKnee').innerText = '--';
   document.getElementById('feedback').innerText = 'Get in position...';
 }
 
-function pickArm(l) {
-  // choose the arm the camera sees best (higher visibility)
-  var rVis = (l[12].visibility||0) + (l[14].visibility||0) + (l[16].visibility||0);
-  var lVis = (l[11].visibility||0) + (l[13].visibility||0) + (l[15].visibility||0);
-  if (rVis >= lVis) return {vis:rVis/3, s:l[12], e:l[14], w:l[16]};
-  return {vis:lVis/3, s:l[11], e:l[13], w:l[15]};
+function vis(p) { return (p && p.visibility !== undefined) ? p.visibility : 0; }
+
+function pickSide(l) {
+  var r = vis(l[12]) + vis(l[14]) + vis(l[16]);
+  var le = vis(l[11]) + vis(l[13]) + vis(l[15]);
+  if (r >= le) return {v:r/3, sh:l[12], el:l[14], wr:l[16], hip:l[24], kn:l[26], an:l[28], idx:l[20], oSh:l[11]};
+  return {v:le/3, sh:l[11], el:l[13], wr:l[15], hip:l[23], kn:l[25], an:l[27], idx:l[19], oSh:l[12]};
 }
 
 function onResults(results) {
@@ -143,49 +189,57 @@ function onResults(results) {
     fb.innerText = 'I cannot see you. Step back so your whole body is visible.';
     return;
   }
-  var arm = pickArm(results.poseLandmarks);
-  if (arm.vis < 0.5) {
-    fb.innerText = 'I cannot see your shooting arm clearly. Stand side-on.';
+  var s = pickSide(results.poseLandmarks);
+  if (s.v < 0.6) {
+    fb.innerText = 'I cannot see your shooting arm clearly. Stand side-on with better light.';
     return;
   }
-  var raw = angleBetween(arm.s, arm.e, arm.w);
-  if (raw === null) return;
 
-  // smooth the angle over the last 5 frames to reduce jitter
-  smooth.push(raw);
-  if (smooth.length > 5) smooth.shift();
-  var elbow = smooth.reduce(function(a,b){return a+b;},0) / smooth.length;
+  var rawE = angleBetween(s.sh, s.el, s.wr);
+  if (rawE === null) return;
+  smoothE.push(rawE); if (smoothE.length > 5) smoothE.shift();
+  var elbow = avg(smoothE);
   document.getElementById('liveElbow').innerText = Math.round(elbow) + '\u00b0';
 
-  // wrist above elbow means the arm is raised in a shooting motion
-  var armRaised = arm.w.y < arm.e.y + 0.05;
+  var kneeVisible = vis(s.hip) > 0.5 && vis(s.kn) > 0.5 && vis(s.an) > 0.5;
+  var knee = null;
+  if (kneeVisible) {
+    var rawK = angleBetween(s.hip, s.kn, s.an);
+    if (rawK !== null) {
+      smoothK.push(rawK); if (smoothK.length > 5) smoothK.shift();
+      knee = avg(smoothK);
+      document.getElementById('liveKnee').innerText = Math.round(knee) + '\u00b0';
+    }
+  }
+
+  var armRaised = s.wr.y < s.el.y + 0.05;
+  var shoulderTilt = Math.abs(results.poseLandmarks[11].y - results.poseLandmarks[12].y);
+  var bodyX = (s.sh.x + s.hip.x) / 2;
 
   if (phase === 'waiting') {
     fb.innerText = 'Ready. Take your shot!';
     if (elbow < 100 && armRaised) {
-      phase = 'bent';
-      currentMin = elbow;
-      currentMax = elbow;
+      phase = 'loaded';
+      cur = {minE:elbow, maxE:elbow, minK:knee===null?999:knee, maxK:knee===null?0:knee, tilt:[shoulderTilt], x:[bodyX], wristLift:0};
       fb.innerText = 'Loaded. Now push through!';
     }
-  } else if (phase === 'bent') {
-    currentMin = Math.min(currentMin, elbow);
-    currentMax = Math.max(currentMax, elbow);
+  } else if (phase === 'loaded') {
+    cur.minE = Math.min(cur.minE, elbow);
+    cur.maxE = Math.max(cur.maxE, elbow);
+    if (knee !== null) { cur.minK = Math.min(cur.minK, knee); cur.maxK = Math.max(cur.maxK, knee); }
+    cur.tilt.push(shoulderTilt);
+    cur.x.push(bodyX);
+    // wrist snap: how far the hand rises above the wrist during release
+    var lift = s.wr.y - s.idx.y;
+    cur.wristLift = Math.max(cur.wristLift, lift);
     if (elbow > 150) {
-      // a full shot: bent below 100 then extended past 150
-      shots.push({minElbow: currentMin, maxElbow: currentMax});
+      shots.push(cur);
       document.getElementById('shotCount').innerText = String(shots.length);
-      fb.innerText = shotComment(currentMin, currentMax);
+      fb.innerText = (cur.maxE >= 165 && cur.minE <= 90) ? 'Excellent shot! Great extension!' : (cur.maxE >= 160 ? 'Good job! Nice follow through.' : 'Decent. Straighten your arm a bit more.');
       phase = 'cooldown';
       setTimeout(function(){ phase = 'waiting'; }, 900);
     }
   }
-}
-
-function shotComment(minE, maxE) {
-  if (maxE >= 165 && minE <= 90) return 'Excellent shot! Great extension!';
-  if (maxE >= 160) return 'Good job! Nice follow through.';
-  return 'Decent. Try to straighten your arm a bit more.';
 }
 
 function startCamera() {
@@ -196,7 +250,7 @@ function startCamera() {
   pose = new Pose({locateFile: function(f){
     return 'https://cdn.jsdelivr.net/npm/@mediapipe/pose/' + f;
   }});
-  pose.setOptions({modelComplexity:1, smoothLandmarks:true, minDetectionConfidence:0.5, minTrackingConfidence:0.5});
+  pose.setOptions({modelComplexity:1, smoothLandmarks:true, minDetectionConfidence:0.6, minTrackingConfidence:0.6});
   pose.onResults(onResults);
   cam = new Camera(video, {
     onFrame: async function(){ if (running) { await pose.send({image: video}); } },
@@ -215,50 +269,91 @@ function stopCamera() {
   }
 }
 
+function clamp10(v) { return Math.max(0, Math.min(10, v)); }
+
+function bar(label, value, why) {
+  var cls = value >= 7.5 ? 'good' : (value >= 5 ? 'warn' : 'bad');
+  var v = Math.round(value * 10) / 10;
+  return '<div class="bar"><div class="label"><span>' + label + '</span><span class="' + cls + '">' + v + '/10</span></div>' +
+         '<div class="track"><div class="fill" style="width:' + (value*10) + '%"></div></div>' +
+         '<div class="why">' + why + '</div></div>';
+}
+
 function finishSession() {
   stopCamera();
   var scoreEl = document.getElementById('score');
   var summary = document.getElementById('summary');
-  var tips = document.getElementById('tips');
+  var out = document.getElementById('breakdown');
 
   if (shots.length === 0) {
     scoreEl.innerText = '0/10';
     summary.innerText = 'No shots detected.';
-    tips.innerText = 'Stand side-on to the camera, keep your whole arm in view, and take a few real shots. Bend your elbow, then push all the way up.';
+    out.innerHTML = '<div class="bar"><div class="why">Stand side-on to the camera, keep your whole body in view, and take a few real shots. Bend your elbow, then push all the way up.</div></div>';
     show('result');
     return;
   }
 
-  var totalQuality = 0;
-  var avgMax = 0;
-  var avgMin = 0;
-  shots.forEach(function(s){
-    avgMax += s.maxElbow;
-    avgMin += s.minElbow;
-    // quality per shot: extension (up to 5 pts) + bend depth (up to 5 pts)
-    var ext = Math.max(0, Math.min(5, (s.maxElbow - 150) / 3));
-    var bend = Math.max(0, Math.min(5, (110 - s.minElbow) / 6));
-    totalQuality += ext + bend;
-  });
-  avgMax = avgMax / shots.length;
-  avgMin = avgMin / shots.length;
-  var score = Math.max(1, Math.min(10, Math.round(totalQuality / shots.length)));
+  var cfg = RANGES[range];
+  var n = shots.length;
 
-  scoreEl.innerText = score + '/10';
-  summary.innerText = shots.length + ' shot' + (shots.length === 1 ? '' : 's') + ' counted. Position: ' + position + '.';
+  var avgMaxE = avg(shots.map(function(s){return s.maxE;}));
+  var avgMinE = avg(shots.map(function(s){return s.minE;}));
+  var kneeShots = shots.filter(function(s){return s.minK < 999;});
+  var avgMinK = kneeShots.length ? avg(kneeShots.map(function(s){return s.minK;})) : null;
+  var avgTilt = avg(shots.map(function(s){ return avg(s.tilt); }));
+  var avgSway = avg(shots.map(function(s){ return Math.max.apply(null, s.x) - Math.min.apply(null, s.x); }));
+  var avgLift = avg(shots.map(function(s){return s.wristLift;}));
 
-  var tipText = '';
-  if (avgMax < 160) {
-    tipText = 'Finish your shot: extend your arm fully and hold the follow through.';
-  } else if (avgMin > 85) {
-    tipText = 'Load deeper: bend your elbow more and keep it under the ball before you push.';
-  } else {
-    tipText = 'Strong form! Keep your elbow tucked, stay consistent, and keep your balance.';
+  // 1. Extension: full arm straightening, target 165+
+  var extension = clamp10((avgMaxE - 130) / 3.5);
+  var extWhy = avgMaxE >= 165 ? 'Your arm straightens fully. Great.' : 'Your arm reaches about ' + Math.round(avgMaxE) + ' degrees. Push until it is nearly straight, around 165 or more.';
+
+  // 2. Elbow load: how deep the elbow bends before the shot
+  var load = clamp10((125 - avgMinE) / 4);
+  var loadWhy = avgMinE <= 90 ? 'Good bend before you shoot, elbow tucked under the ball.' : 'Your elbow only bends to about ' + Math.round(avgMinE) + ' degrees. Load a little deeper and keep it under the ball.';
+
+  // 3. Knees: leg power, depends on range
+  var kneeScore = 5, kneeWhy = 'I could not see your legs. Step back so your knees are in view.';
+  if (avgMinK !== null) {
+    kneeScore = clamp10(10 - Math.max(0, avgMinK - cfg.kneeTarget) / 4);
+    kneeWhy = avgMinK <= cfg.kneeTarget ? 'Good leg drive for ' + cfg.name.toLowerCase() + '.' : 'Your knees bend to about ' + Math.round(avgMinK) + ' degrees. For ' + cfg.name.toLowerCase() + ', bend closer to ' + cfg.kneeTarget + ' to get power from your legs.';
   }
-  if (shots.length < 5) {
-    tipText += ' Take at least 5 shots next time for a more accurate score.';
-  }
-  tips.innerText = tipText;
+
+  // 4. Wrist snap
+  var wrist = clamp10(avgLift * 120);
+  var wristWhy = wrist >= 7 ? 'Good wrist snap and hand lift on release.' : 'Flick your wrist and let your fingers point down at the rim after you release.';
+
+  // 5. Shoulders level
+  var shoulders = clamp10(10 - avgTilt * 120);
+  var shWhy = shoulders >= 7.5 ? 'Your shoulders stay level and square.' : 'Your shoulders tilt while shooting. Keep them level and facing the rim.';
+
+  // 6. Balance: sideways sway
+  var balance = clamp10(10 - avgSway * 60);
+  var balWhy = balance >= 7.5 ? 'You stay balanced through the shot.' : 'Your body drifts sideways during the shot. Plant your feet and shoot straight up.';
+
+  var parts = [extension, load, kneeScore, wrist, shoulders, balance];
+  var total = Math.round(avg(parts));
+  total = Math.max(1, Math.min(10, total));
+
+  scoreEl.innerText = total + '/10';
+  summary.innerText = n + ' shot' + (n === 1 ? '' : 's') + ' counted. ' + cfg.name + '.' + (n < 5 ? ' Take at least 5 shots for a more accurate score.' : '');
+
+  var html = '';
+  html += bar('Arm extension', extension, extWhy);
+  html += bar('Elbow load', load, loadWhy);
+  html += bar('Knee bend', kneeScore, kneeWhy);
+  html += bar('Wrist snap', wrist, wristWhy);
+  html += bar('Shoulders', shoulders, shWhy);
+  html += bar('Balance', balance, balWhy);
+
+  // overall advice: point to the weakest area
+  var names = ['arm extension','elbow load','knee bend','wrist snap','shoulder position','balance'];
+  var tips = [extWhy, loadWhy, kneeWhy, wristWhy, shWhy, balWhy];
+  var worst = 0;
+  for (var i = 1; i < parts.length; i++) { if (parts[i] < parts[worst]) worst = i; }
+  html += '<div class="bar"><div class="label"><b>Your focus next time: ' + names[worst] + '</b></div><div class="why">' + tips[worst] + '</div></div>';
+
+  out.innerHTML = html;
   show('result');
 }
 </script>
